@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>2026😈❤️</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: #fff5f7;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+        }
+
+        .day-cell {
+            aspect-ratio: 1 / 1.1;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .active-ring {
+            box-shadow: 0 0 0 2px #f43f5e inset;
+        }
+
+        /* 隱藏滾動條 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .modal-enter-from, .modal-leave-to { opacity: 0; transform: translateY(20px); }
+    </style>
+</head>
+<body class="safe-area-bottom">
+    <div id="app" class="max-w-md mx-auto min-h-screen pb-20 overflow-x-hidden">
+        
+        <!-- Header & Stats -->
+        <header class="p-6 pb-4 sticky top-0 z-30 bg-[#fff5f7]/80 backdrop-blur-md">
+            <div class="flex justify-between items-end mb-6">
+                <div>
+                    <p class="text-rose-400 font-black text-xs tracking-widest uppercase">Secret Journey</p>
+                    <h1 class="text-4xl font-black text-rose-600 tracking-tighter">2026😈❤️</h1>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button @click="changeMonth(-1)" class="p-2 bg-white rounded-xl shadow-sm"><i data-lucide="chevron-left" class="w-5 h-5 text-rose-500"></i></button>
+                    <div class="text-center min-w-[80px]">
+                        <span class="text-lg font-black text-gray-700 font-mono">{{ currentYear }} / {{ String(currentMonth + 1).padStart(2, '0') }}</span>
+                    </div>
+                    <button @click="changeMonth(1)" class="p-2 bg-white rounded-xl shadow-sm"><i data-lucide="chevron-right" class="w-5 h-5 text-rose-500"></i></button>
+                </div>
+            </div>
+
+            <!-- Stats Dashboard -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="glass p-4 rounded-3xl shadow-sm border-b-4 border-rose-500">
+                    <p class="text-[10px] font-bold text-rose-400 uppercase">本月累計</p>
+                    <h3 class="text-xl font-black text-rose-600 font-mono">${{ monthStats.total.toLocaleString() }}</h3>
+                    <p class="text-[10px] text-gray-400 mt-1">造訪 {{ monthStats.count }} 次</p>
+                </div>
+                <div class="glass p-4 rounded-3xl shadow-sm border-b-4 border-purple-500">
+                    <p class="text-[10px] font-bold text-purple-400 uppercase">2026 年度</p>
+                    <h3 class="text-xl font-black text-purple-600 font-mono">${{ yearStats.total.toLocaleString() }}</h3>
+                    <p class="text-[10px] text-gray-400 mt-1">累計 {{ yearStats.count }} 次</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Search Bar -->
+        <div class="px-6 mb-4">
+            <div class="relative group">
+                <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-rose-300"></i>
+                <input v-model="searchQuery" type="text" placeholder="搜尋旅館紀錄..." 
+                       class="w-full pl-12 pr-4 py-3 glass rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-200 transition-all">
+            </div>
+        </div>
+
+        <!-- Search Results -->
+        <div v-if="searchQuery" class="px-6 mb-6 space-y-3">
+            <div v-for="res in filteredResults" :key="res.date" @click="goToDate(res.date)"
+                 class="glass p-4 rounded-2xl flex justify-between items-center active:scale-95 transition-transform">
+                <div>
+                    <div class="text-[10px] font-bold text-rose-400">{{ res.date }}</div>
+                    <div class="font-black text-gray-800">{{ res.hotelName }}</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs font-bold text-gray-500">房號 {{ res.roomNumber }}</div>
+                    <div class="flex gap-1 mt-1 justify-end">
+                        <span v-if="res.hasChair">🪑</span>
+                        <span v-if="res.hasOven">♨️</span>
+                        <span v-if="res.hasSteam">💨</span>
+                    </div>
+                </div>
+            </div>
+            <div v-if="filteredResults.length === 0" class="text-center py-4 text-gray-400 text-xs">查無紀錄</div>
+        </div>
+
+        <!-- Calendar -->
+        <div v-else class="px-6">
+            <div class="bg-white rounded-[2rem] shadow-xl overflow-hidden border border-rose-100">
+                <div class="calendar-grid bg-rose-500 text-white font-black text-center py-3 text-[10px] uppercase tracking-widest">
+                    <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+                </div>
+                <div class="calendar-grid p-2">
+                    <!-- Padding days -->
+                    <div v-for="n in firstDayOfMonth" :key="'empty-'+n" class="day-cell"></div>
+                    <!-- Actual days -->
+                    <div v-for="day in daysInMonth" :key="day" 
+                         @click="openModal(day)"
+                         :class="['day-cell m-1 rounded-2xl flex flex-col items-center justify-center relative cursor-pointer', 
+                                  getRecord(day) ? 'bg-rose-50 text-rose-600 font-black' : 'text-gray-400 font-medium']">
+                        <span class="text-sm">{{ day }}</span>
+                        <div v-if="getRecord(day)" class="absolute -bottom-1 flex space-x-0.5">
+                            <div class="w-1 h-1 rounded-full bg-rose-500"></div>
+                            <div v-if="getRecord(day).hasChair" class="w-1 h-1 rounded-full bg-orange-400"></div>
+                        </div>
+                        <!-- Tag indicator -->
+                        <div v-if="getRecord(day)" class="mt-1 text-[8px] truncate max-w-full px-1">
+                            ${{ getRecord(day).price }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add/Edit Modal -->
+        <transition name="modal">
+            <div v-if="showModal" class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm p-4" @click.self="closeModal">
+                <div class="bg-white w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl overflow-y-auto max-h-[90vh]">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-2xl font-black text-gray-800">{{ selectedDateDisplay }}</h3>
+                        <button @click="closeModal" class="p-2 bg-gray-100 rounded-full"><i data-lucide="x" class="w-5 h-5 text-gray-400"></i></button>
+                    </div>
+
+                    <div class="space-y-5">
+                        <div class="space-y-2">
+                            <label class="text-[10px] font-black text-gray-400 uppercase ml-2">旅館名稱</label>
+                            <input v-model="form.hotelName" type="text" class="w-full p-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-rose-300 outline-none transition-all" placeholder="輸入旅館...">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="space-y-2">
+                                <label class="text-[10px] font-black text-gray-400 uppercase ml-2">房號</label>
+                                <input v-model="form.roomNumber" type="text" class="w-full p-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-rose-300 outline-none transition-all" placeholder="房號">
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-[10px] font-black text-gray-400 uppercase ml-2">休息價錢</label>
+                                <input v-model.number="form.price" type="number" class="w-full p-4 bg-gray-50 rounded-2xl border-2 border-transparent focus:border-rose-300 outline-none transition-all" placeholder="金額">
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-rose-50 rounded-3xl space-y-4">
+                            <p class="text-[10px] font-black text-rose-400 uppercase">設施勾選 (多選)</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button v-for="f in features" :key="f.id" 
+                                        @click="form[f.id] = !form[f.id]"
+                                        :class="['flex flex-col items-center p-3 rounded-2xl transition-all border-2', 
+                                                 form[f.id] ? 'bg-white border-rose-400 text-rose-600 scale-105' : 'bg-transparent border-transparent text-gray-400']">
+                                    <span class="text-xl mb-1">{{ f.icon }}</span>
+                                    <span class="text-[10px] font-bold">{{ f.label }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-3 pt-4">
+                            <button v-if="isEditing" @click="deleteRecord" class="flex-1 py-4 bg-gray-100 text-gray-400 font-black rounded-2xl active:bg-red-50 active:text-red-500 transition-all">刪除</button>
+                            <button @click="saveRecord" class="flex-[2] py-4 bg-rose-500 text-white font-black rounded-2xl shadow-lg shadow-rose-200 active:scale-95 transition-all">儲存 😈❤️</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <!-- Navbar -->
+        <nav class="fixed bottom-6 left-6 right-6 h-20 glass rounded-[2.5rem] flex items-center justify-around px-8 shadow-lg border border-white/50 z-40">
+            <button class="text-rose-500 flex flex-col items-center">
+                <i data-lucide="calendar" class="w-6 h-6"></i>
+                <span class="text-[8px] font-bold mt-1 uppercase">日誌</span>
+            </button>
+            <div class="relative -top-10">
+                <button @click="openModal(todayDate)" class="w-16 h-16 bg-rose-500 rounded-full flex items-center justify-center text-white shadow-xl shadow-rose-200 border-8 border-[#fff5f7]">
+                    <i data-lucide="plus" class="w-8 h-8"></i>
+                </button>
+            </div>
+            <button @click="searchQuery = ' '" class="text-gray-400 flex flex-col items-center">
+                <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+                <span class="text-[8px] font-bold mt-1 uppercase">統計</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, watch } = Vue;
+
+        createApp({
+            setup() {
+                const currentYear = ref(2026);
+                const currentMonth = ref(new Date().getMonth());
+                const records = ref(JSON.parse(localStorage.getItem('hotel_records_2026')) || {});
+                const showModal = ref(false);
+                const isEditing = ref(false);
+                const searchQuery = ref("");
+                
+                const selectedDate = ref("");
+                const form = ref({
+                    hotelName: "",
+                    roomNumber: "",
+                    price: null,
+                    hasChair: false,
+                    hasOven: false,
+                    hasSteam: false
+                });
+
+                const features = [
+                    { id: 'hasChair', label: '情趣椅', icon: '🪑' },
+                    { id: 'hasOven', label: '烤箱', icon: '♨️' },
+                    { id: 'hasSteam', label: '蒸氣室', icon: '💨' }
+                ];
+
+                // 日曆計算
+                const daysInMonth = computed(() => new Date(currentYear.value, currentMonth.value + 1, 0).getDate());
+                const firstDayOfMonth = computed(() => new Date(currentYear.value, currentMonth.value, 1).getDay());
+                const selectedDateDisplay = computed(() => selectedDate.value.replace(/-/g, ' / '));
+                const todayDate = new Date().getDate();
+
+                // 統計計算
+                const monthStats = computed(() => {
+                    let total = 0, count = 0;
+                    Object.entries(records.value).forEach(([date, rec]) => {
+                        const [y, m] = date.split('-').map(Number);
+                        if (y === currentYear.value && m === (currentMonth.value + 1)) {
+                            total += (rec.price || 0);
+                            count++;
+                        }
+                    });
+                    return { total, count };
+                });
+
+                const yearStats = computed(() => {
+                    let total = 0, count = 0;
+                    Object.entries(records.value).forEach(([date, rec]) => {
+                        const [y] = date.split('-').map(Number);
+                        if (y === 2026) {
+                            total += (rec.price || 0);
+                            count++;
+                        }
+                    });
+                    return { total, count };
+                });
+
+                const filteredResults = computed(() => {
+                    if (!searchQuery.value.trim()) return [];
+                    return Object.entries(records.value)
+                        .map(([date, rec]) => ({ date, ...rec }))
+                        .filter(item => item.hotelName.includes(searchQuery.value.trim()))
+                        .sort((a, b) => new Date(b.date) - new Date(a.date));
+                });
+
+                // 方法
+                const changeMonth = (delta) => {
+                    currentMonth.value += delta;
+                    if (currentMonth.value > 11) {
+                        currentMonth.value = 0;
+                        currentYear.value++;
+                    } else if (currentMonth.value < 0) {
+                        currentMonth.value = 11;
+                        currentYear.value--;
+                    }
+                    setTimeout(() => lucide.createIcons(), 0);
+                };
+
+                const getRecord = (day) => {
+                    const key = `${currentYear.value}-${currentMonth.value + 1}-${day}`;
+                    return records.value[key];
+                };
+
+                const openModal = (day) => {
+                    const key = `${currentYear.value}-${currentMonth.value + 1}-${day}`;
+                    selectedDate.value = key;
+                    const rec = records.value[key];
+                    if (rec) {
+                        form.value = { ...rec };
+                        isEditing.value = true;
+                    } else {
+                        form.value = { hotelName: "", roomNumber: "", price: null, hasChair: false, hasOven: false, hasSteam: false };
+                        isEditing.value = false;
+                    }
+                    showModal.value = true;
+                    setTimeout(() => lucide.createIcons(), 0);
+                };
+
+                const closeModal = () => {
+                    showModal.value = false;
+                    searchQuery.value = "";
+                };
+
+                const saveRecord = () => {
+                    if (!form.value.hotelName) return;
+                    records.value[selectedDate.value] = { ...form.value };
+                    localStorage.setItem('hotel_records_2026', JSON.stringify(records.value));
+                    closeModal();
+                };
+
+                const deleteRecord = () => {
+                    delete records.value[selectedDate.value];
+                    localStorage.setItem('hotel_records_2026', JSON.stringify(records.value));
+                    closeModal();
+                };
+
+                const goToDate = (dateKey) => {
+                    const [y, m, d] = dateKey.split('-').map(Number);
+                    currentYear.value = y;
+                    currentMonth.value = m - 1;
+                    openModal(d);
+                };
+
+                onMounted(() => {
+                    lucide.createIcons();
+                });
+
+                watch(showModal, (newVal) => {
+                    if (newVal) setTimeout(() => lucide.createIcons(), 0);
+                });
+
+                return {
+                    currentYear, currentMonth, records, daysInMonth, firstDayOfMonth,
+                    showModal, form, isEditing, selectedDateDisplay, features, todayDate,
+                    monthStats, yearStats, searchQuery, filteredResults,
+                    changeMonth, getRecord, openModal, closeModal, saveRecord, deleteRecord, goToDate
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
